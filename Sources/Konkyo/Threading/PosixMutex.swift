@@ -16,19 +16,19 @@
 import Darwin.POSIX.pthread
 
 /// Simple wrapper around the pthread_mutex_t c api.
-public final class Mutex: @unchecked Sendable {
+public final class PosixMutex: @unchecked Sendable {
 	/// Type used to initialize the underlying mutex.
 	public enum MutexType {
-		// Initializes the Mutex to a normal mutex. This is the default.
+		// Initializes the PosixMutex to a normal mutex. This is the default.
 		case normal
-		// Initializes the Mutex to be recursive for the same thread.
+		// Initializes the PosixMutex to be recursive for the same thread.
 		case recursive
 	}
 	
 	/// The underlying pthread mutex. Internal so `Condition` can pass it to `pthread_cond_wait`.
 	let pointer = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
 	
-	/// Initializes the Mutex. If desired the type can be set to allow for creating a recursive mutex.
+	/// Initializes the PosixMutex. If desired the type can be set to allow for creating a recursive mutex.
 	/// - Parameter type: The type of mutex. The default is normal, but .recursive can be set to allow a recursive mutex.
 	public init(type: MutexType = .normal) {
 		var attributes = pthread_mutexattr_t()
