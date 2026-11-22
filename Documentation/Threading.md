@@ -25,15 +25,15 @@ counter.mutate { $0 += 1 }
 
 ---
 
-## Mutex
+## PosixMutex
 
-`Mutex` is a thin, direct wrapper around `pthread_mutex_t`. It supports both normal and recursive initialization.
+`PosixMutex` is a thin, direct wrapper around `pthread_mutex_t`. It supports both normal and recursive initialization.
 
-> **Note:** Konkyo's own types use the standard library's `Synchronization.Mutex` wherever a lock is only ever held for the duration of a closure (`Atomic`, `Debouncer`). `Konkyo.Mutex` stays on pthreads because it offers things `Synchronization.Mutex` cannot: separate `lock()`/`unlock()`, `tryLock()`, recursive locking, and the raw `pthread_mutex_t` that `Condition` needs for `pthread_cond_wait`. For new closure-only code, prefer `Synchronization.Mutex<Value>` and keep the protected state inside it.
+> **Note:** Konkyo's own types use the standard library's `Synchronization.Mutex` wherever a lock is only ever held for the duration of a closure (`Atomic`, `Debouncer`). `PosixMutex` stays on pthreads because it offers things `Synchronization.Mutex` cannot: separate `lock()`/`unlock()`, `tryLock()`, recursive locking, and the raw `pthread_mutex_t` that `Condition` needs for `pthread_cond_wait`. For new closure-only code, prefer `Synchronization.Mutex<Value>` and keep the protected state inside it.
 
 ```swift
-let mutex = Mutex()            // normal mutex (default)
-let recursive = Mutex(type: .recursive)
+let mutex = PosixMutex()                // normal mutex (default)
+let recursive = PosixMutex(type: .recursive)
 
 // Manual lock/unlock
 mutex.lock()
