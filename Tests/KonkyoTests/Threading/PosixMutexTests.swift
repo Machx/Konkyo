@@ -18,10 +18,10 @@ import Konkyo
 import Testing
 
 @Suite
-struct MutexTests {
-	@Test("Test Mutex")
+struct PosixMutexTests {
+	@Test("Test PosixMutex")
 	func testMutex() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		nonisolated(unsafe) var total = 0
 		let iterations = Int.random(in: 15_000...20_000)
 		DispatchQueue.concurrentPerform(iterations: iterations) { (index) in
@@ -34,10 +34,10 @@ struct MutexTests {
 		#expect(total == expected)
 	}
 
-	@Test("Test Recursive Mutex")
+	@Test("Test Recursive PosixMutex")
 	func testRecursiveMutex() async {
 		await confirmation(expectedCount: 1) { confirm in
-			let mutex = Mutex(type: .recursive)
+			let mutex = PosixMutex(type: .recursive)
 
 			DispatchQueue.global(qos: .background).sync {
 				mutex.lock()
@@ -53,7 +53,7 @@ struct MutexTests {
 
 	@Test
 	func tryLockTest() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		#expect(mutex.tryLock() == true)
 		#expect(mutex.tryLock() == false)
 		mutex.unlock()
@@ -61,7 +61,7 @@ struct MutexTests {
 
 	@Test("withLock executes the block")
 	func testWithLockExecutesBlock() async {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		await confirmation(expectedCount: 1) { confirm in
 			mutex.withLock {
 				confirm()
@@ -71,7 +71,7 @@ struct MutexTests {
 
 	@Test("withLock releases the lock after the block completes")
 	func testWithLockReleasesLockAfterBlock() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		mutex.withLock { }
 		// If the lock was not released, this tryLock would fail.
 		#expect(mutex.tryLock() == true)
@@ -80,7 +80,7 @@ struct MutexTests {
 
 	@Test("tryLock(block:) executes block when lock is available")
 	func testTryLockBlockExecutesWhenAvailable() async {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		await confirmation(expectedCount: 1) { confirm in
 			mutex.tryLock {
 				confirm()
@@ -90,7 +90,7 @@ struct MutexTests {
 
 	@Test("tryLock(block:) does not execute block when already locked")
 	func testTryLockBlockSkipsWhenAlreadyLocked() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		mutex.lock()
 
 		nonisolated(unsafe) var executed = false
@@ -105,7 +105,7 @@ struct MutexTests {
 
 	@Test("tryLock(block:) releases the lock after execution so a subsequent tryLock succeeds")
 	func testTryLockBlockReleasesLock() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		mutex.tryLock { }
 		#expect(mutex.tryLock() == true)
 		mutex.unlock()
@@ -113,7 +113,7 @@ struct MutexTests {
 
 	@Test("Recursive mutex can be locked multiple times on the same thread without deadlock")
 	func testRecursiveMutexAllowsMultipleLocksFromSameThread() {
-		let mutex = Mutex(type: .recursive)
+		let mutex = PosixMutex(type: .recursive)
 		mutex.lock()
 		// A non-recursive mutex would fail here.
 		#expect(mutex.tryLock() == true)
@@ -123,7 +123,7 @@ struct MutexTests {
 
 	@Test("tryLock succeeds after unlock")
 	func testTryLockAvailableAfterUnlock() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		mutex.lock()
 		mutex.unlock()
 		#expect(mutex.tryLock() == true)
@@ -134,13 +134,13 @@ struct MutexTests {
 	
 	@Test("withLock returns the body's value")
 	func testWithLockReturnsValue() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		#expect(mutex.withLock { 42 } == 42)
 	}
 	
 	@Test("withLock releases the lock when the body throws")
 	func testWithLockReleasesLockOnThrow() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		#expect(throws: TestError.self) {
 			try mutex.withLock { throw TestError() }
 		}
@@ -150,7 +150,7 @@ struct MutexTests {
 	
 	@Test("tryLock returns the body's value when acquired and nil when not")
 	func testTryLockBlockReturnValue() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		#expect(mutex.tryLock { "ok" } == "ok")
 		mutex.lock()
 		let result: String? = mutex.tryLock { "ok" }
@@ -160,7 +160,7 @@ struct MutexTests {
 	
 	@Test("tryLock releases the lock when the body throws")
 	func testTryLockReleasesLockOnThrow() {
-		let mutex = Mutex()
+		let mutex = PosixMutex()
 		#expect(throws: TestError.self) {
 			try mutex.tryLock { throw TestError() }
 		}
