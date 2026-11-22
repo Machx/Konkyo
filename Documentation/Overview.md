@@ -45,7 +45,7 @@ Sources/Konkyo/
 │   ├── AsynchronousOperationBase.swift
 │   ├── Atomic.swift
 │   ├── Condition.swift
-│   └── Mutex.swift
+│   └── PosixMutex.swift
 ├── Debouncer.swift
 └── Initialization.swift
 ```
