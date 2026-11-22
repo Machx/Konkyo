@@ -31,7 +31,7 @@ open class AsynchronousOperationBase: Operation, @unchecked Sendable {
 	
 	/// Guards `_isExecuting` and `_isFinished`. Recursive so a KVO observer
 	/// triggered under the lock can safely re-read the property.
-	private let stateMutex = Mutex(type: .recursive)
+	private let stateMutex = PosixMutex(type: .recursive)
 	
 	private var _isExecuting: Bool = false
 	open override var isExecuting: Bool {

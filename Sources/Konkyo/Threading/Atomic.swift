@@ -22,9 +22,8 @@ import Synchronization
 public final class Atomic<Value>: @unchecked Sendable {
 	// Backed by the standard library's `Synchronization.Mutex`, which stores the lock and the value
 	// inline in this object. That makes an `Atomic` a single heap allocation, with no per-instance
-	// DispatchQueue and no separately allocated pthread mutex. It is qualified with its module name
-	// because this package defines its own `Mutex`.
-	private let storage: Synchronization.Mutex<Box>
+	// DispatchQueue and no separately allocated pthread mutex.
+	private let storage: Mutex<Box>
 
 	/// `Synchronization.Mutex` requires `Sendable` values moving in and out of it. `Atomic` is
 	/// `@unchecked Sendable` and accepts any `Value`, so the value is carried in this box. Access to
@@ -34,7 +33,7 @@ public final class Atomic<Value>: @unchecked Sendable {
 	}
 
 	public init(_ value: Value) {
-		self.storage = Synchronization.Mutex(Box(value: value))
+		self.storage = Mutex(Box(value: value))
 	}
 
 	/// Safely Reads the value and returns the value in a thread safe manner.

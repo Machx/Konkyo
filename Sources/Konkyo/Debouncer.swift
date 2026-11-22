@@ -72,7 +72,7 @@ public final class Debouncer {
 	/// can be reset or cancelled before the action is triggered.
 	public let delay: TimeInterval
 
-	/// Mutable timer state, guarded by a `Synchronization.Mutex` since `reset()` and `cancel()` can be
+	/// Mutable timer state, guarded by a `Mutex` since `reset()` and `cancel()` can be
 	/// called from any thread. The state lives inside the lock, so it can't be touched without holding it.
 	private struct State {
 		/// The object responsible for scheduling the action to take place after a delay.
@@ -88,7 +88,7 @@ public final class Debouncer {
 		var firedGeneration = -1
 	}
 
-	private let state: Synchronization.Mutex<State>
+	private let state: Mutex<State>
 
 	/// The Queue that the event and cancel handlers will be dispatched on.
 	private let queue: DispatchQueue
@@ -108,7 +108,7 @@ public final class Debouncer {
 		self.action = eventHandler
 		self.cancelAction = cancelAction
 		self.queue = queue
-		self.state = Synchronization.Mutex(State(timer: DispatchSource.makeTimerSource(flags: [], queue: queue)))
+		self.state = Mutex(State(timer: DispatchSource.makeTimerSource(flags: [], queue: queue)))
 		state.withLock { scheduleTimer(&$0) }
 	}
 	

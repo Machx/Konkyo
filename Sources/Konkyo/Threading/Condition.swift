@@ -17,7 +17,7 @@ import Foundation
 import Darwin
 
 public final class Condition: @unchecked Sendable {
-	fileprivate let mutex = Mutex()
+	fileprivate let mutex = PosixMutex()
 	fileprivate var cond: UnsafeMutablePointer<pthread_cond_t>
 	
 	/// Name describing the condition. Used in debug logs.
