@@ -14,6 +14,7 @@
 /// limitations under the License.
 
 import Foundation
+import Synchronization
 
 /// Debouncer is a wrapper for functionality around a timer event handler with reset functionality.
 ///
@@ -71,20 +72,23 @@ public final class Debouncer {
 	/// can be reset or cancelled before the action is triggered.
 	public let delay: TimeInterval
 
-	/// The object responsible for scheduling the action to take place after a delay.
-	///
-	/// Access is guarded by `timerMutex`, since `reset()` and `cancel()` can be called from any thread.
-	private var timer: DispatchSourceTimer
-	private let timerMutex = Mutex()
+	/// Mutable timer state, guarded by a `Synchronization.Mutex` since `reset()` and `cancel()` can be
+	/// called from any thread. The state lives inside the lock, so it can't be touched without holding it.
+	private struct State {
+		/// The object responsible for scheduling the action to take place after a delay.
+		var timer: DispatchSourceTimer
 
-	/// Identifies the most recently armed timer. Bumped by `scheduleTimer`.
-	///
-	/// Each timer captures its own generation, so the cancel handler can tell whether *its* timer's
-	/// event handler already ran without allocating any per-timer state. Guarded by `timerMutex`.
-	private var generation = 0
+		/// Identifies the most recently armed timer. Bumped by `scheduleTimer`.
+		///
+		/// Each timer captures its own generation, so the cancel handler can tell whether *its* timer's
+		/// event handler already ran without allocating any per-timer state.
+		var generation = 0
 
-	/// The generation of the last timer whose event handler ran, or -1 if none has. Guarded by `timerMutex`.
-	private var firedGeneration = -1
+		/// The generation of the last timer whose event handler ran, or -1 if none has.
+		var firedGeneration = -1
+	}
+
+	private let state: Synchronization.Mutex<State>
 
 	/// The Queue that the event and cancel handlers will be dispatched on.
 	private let queue: DispatchQueue
@@ -104,8 +108,8 @@ public final class Debouncer {
 		self.action = eventHandler
 		self.cancelAction = cancelAction
 		self.queue = queue
-		self.timer = DispatchSource.makeTimerSource(flags: [], queue: queue)
-		scheduleTimer(self.timer)
+		self.state = Synchronization.Mutex(State(timer: DispatchSource.makeTimerSource(flags: [], queue: queue)))
+		state.withLock { scheduleTimer(&$0) }
 	}
 	
 	/// Resets the Debouncer by cancelling the previous timer & starting a new one.
@@ -113,21 +117,21 @@ public final class Debouncer {
 	/// This cancels the previous timer source, and sets up a new one. When the previous
 	/// timer is cancelled, this will call the cancel handler if that is set.
 	public func reset() {
-		timerMutex.withLock {
-			timer.cancel()
-			timer = DispatchSource.makeTimerSource(flags: [], queue: queue)
-			scheduleTimer(timer)
+		state.withLock {
+			$0.timer.cancel()
+			$0.timer = DispatchSource.makeTimerSource(flags: [], queue: queue)
+			scheduleTimer(&$0)
 		}
 	}
 	
-	/// Arms `source`. Must be called with `timerMutex` held, except from `init` where nothing else can
-	/// reference the Debouncer yet.
-	private func scheduleTimer(_ source: DispatchSourceTimer) {
-		generation &+= 1
-		let timerGeneration = generation
+	/// Arms the state's current timer. Called from inside `state.withLock`, hence the `inout` state.
+	private func scheduleTimer(_ locked: inout State) {
+		locked.generation &+= 1
+		let timerGeneration = locked.generation
+		let source = locked.timer
 		source.setEventHandler(handler: { [weak self, weak source] in
 			guard let self else { return }
-			timerMutex.withLock { firedGeneration = timerGeneration }
+			state.withLock { $0.firedGeneration = timerGeneration }
 			action()
 			// Cancel the source that fired, not `self.timer`, which a concurrent
 			// `reset()` may already have replaced with a fresh timer.
@@ -136,7 +140,7 @@ public final class Debouncer {
 		if let cancelAction {
 			source.setCancelHandler(handler: { [weak self] in
 				guard let self else { return }
-				guard timerMutex.withLock({ firedGeneration != timerGeneration }) else { return }
+				guard state.withLock({ $0.firedGeneration != timerGeneration }) else { return }
 				cancelAction()
 			})
 		}
@@ -149,6 +153,6 @@ public final class Debouncer {
 	/// Unlike reset, this only cancels the timer, but does not reset it. Making it
 	/// possible to start it again in the future.
 	public func cancel() {
-		timerMutex.withLock { timer.cancel() }
+		state.withLock { $0.timer.cancel() }
 	}
 }
