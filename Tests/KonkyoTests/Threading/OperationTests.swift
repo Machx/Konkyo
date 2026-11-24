@@ -32,7 +32,7 @@ public class IncrementOp: AsynchronousOperationBase, @unchecked Sendable {
 		queue.async { [weak self] in
 			guard let self = self else { return }
 			self.value += 1
-			self.isFinished = true
+			self.finish()
 		}
 	}
 }
