@@ -151,3 +151,77 @@ func testIsExecutingToggleFiresKVOTwice() {
 	op.removeObserver(observer, forKeyPath: "isExecuting")
 	#expect(observer.count == 2)
 }
+
+/// Observer that records the key path of every KVO callback, in order.
+private final class OrderedKeyObserver: NSObject, @unchecked Sendable {
+	var keys: [String] = []
+	override func observeValue(forKeyPath keyPath: String?,
+							   of object: Any?,
+							   change: [NSKeyValueChangeKey : Any]?,
+							   context: UnsafeMutableRawPointer?) {
+		if let keyPath { keys.append(keyPath) }
+	}
+}
+
+@Test("finish() clears isExecuting before setting isFinished")
+func testFinishOrdering() {
+	let op = BareOp()
+	op.isExecuting = true
+
+	let observer = OrderedKeyObserver()
+	op.addObserver(observer, forKeyPath: "isExecuting", options: [.new], context: nil)
+	op.addObserver(observer, forKeyPath: "isFinished", options: [.new], context: nil)
+	op.finish()
+	op.removeObserver(observer, forKeyPath: "isExecuting")
+	op.removeObserver(observer, forKeyPath: "isFinished")
+
+	#expect(observer.keys == ["isExecuting", "isFinished"])
+	#expect(op.isExecuting == false)
+	#expect(op.isFinished == true)
+}
+
+@Test("finish() is idempotent and fires KVO once per key")
+func testFinishIsIdempotent() {
+	let op = BareOp()
+	op.isExecuting = true
+
+	let observer = OrderedKeyObserver()
+	op.addObserver(observer, forKeyPath: "isExecuting", options: [.new], context: nil)
+	op.addObserver(observer, forKeyPath: "isFinished", options: [.new], context: nil)
+	op.finish()
+	op.finish()
+	op.removeObserver(observer, forKeyPath: "isExecuting")
+	op.removeObserver(observer, forKeyPath: "isFinished")
+
+	#expect(observer.keys.count == 2)
+}
+
+/// Observer that reads both state properties from inside its callback.
+private final class ReentrantObserver: NSObject, @unchecked Sendable {
+	var reads = 0
+	override func observeValue(forKeyPath keyPath: String?,
+							   of object: Any?,
+							   change: [NSKeyValueChangeKey : Any]?,
+							   context: UnsafeMutableRawPointer?) {
+		guard let op = object as? Operation else { return }
+		_ = op.isExecuting
+		_ = op.isFinished
+		reads += 1
+	}
+}
+
+@Test("KVO observers can read state from inside a notification without deadlocking")
+func testObserverCanReadStateDuringNotification() {
+	let op = BareOp()
+
+	let observer = ReentrantObserver()
+	op.addObserver(observer, forKeyPath: "isExecuting", options: [.prior, .new], context: nil)
+	op.addObserver(observer, forKeyPath: "isFinished", options: [.prior, .new], context: nil)
+	op.isExecuting = true
+	op.finish()
+	op.removeObserver(observer, forKeyPath: "isExecuting")
+	op.removeObserver(observer, forKeyPath: "isFinished")
+
+	#expect(observer.reads > 0)
+	#expect(op.isFinished == true)
+}
