@@ -110,13 +110,13 @@ class MyOperation: AsynchronousOperationBase {
         isExecuting = true
         Task {
             await doWork()
-            isExecuting = false
-            isFinished = true
+            finish()
         }
     }
 }
 ```
 
 **Notes:**
-- Subclasses must call `isExecuting = false; isFinished = true` to complete the operation and allow the owning `OperationQueue` to proceed.
+- Subclasses must call `finish()` to complete the operation and allow the owning `OperationQueue` to proceed. It sets `isExecuting = false` and then `isFinished = true`, in that order, and is safe to call more than once.
 - Setting a property to its current value is a no-op (guarded with `guard != newValue`).
+- KVO notifications are sent outside the internal lock, so observers may safely call into this or other operations.
