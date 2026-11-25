@@ -22,6 +22,11 @@ public protocol UserDefaultsProtocol {
 
 extension UserDefaults: UserDefaultsProtocol {}
 
+// Shared instances: stored static properties aren't allowed in generic types,
+// so these live at file scope rather than on `Preferences`.
+private let preferencesEncoder = JSONEncoder()
+private let preferencesDecoder = JSONDecoder()
+
 /// Property wrapper that focuses on Access to the UserDefaults values.
 @propertyWrapper public struct Preferences<Value: Codable> {
 	public let key: String
@@ -37,10 +42,10 @@ extension UserDefaults: UserDefaultsProtocol {}
 	public var wrappedValue: Value {
 		get {
 			guard let data = userDefaults.object(forKey: key) as? Data else { return defaultValue }
-			return (try? JSONDecoder().decode(Value.self, from: data)) ?? defaultValue
+			return (try? preferencesDecoder.decode(Value.self, from: data)) ?? defaultValue
 		}
 		set {
-			guard let encoded = try? JSONEncoder().encode(newValue) else { return }
+			guard let encoded = try? preferencesEncoder.encode(newValue) else { return }
 			userDefaults.set(encoded, forKey: key)
 		}
 	}
