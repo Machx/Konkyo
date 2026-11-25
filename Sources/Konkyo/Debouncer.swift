@@ -144,7 +144,7 @@ public final class Debouncer {
 				cancelAction()
 			})
 		}
-		source.schedule(deadline: .now() + delay, repeating: 0.0)
+		source.schedule(deadline: .now() + delay, repeating: .never)
 		source.resume()
 	}
 	
