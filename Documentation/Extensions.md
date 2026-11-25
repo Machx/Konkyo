@@ -108,6 +108,8 @@ extension View {
 
 Type-erases any `View` to `AnyView`. Shorthand for `AnyView(self)`.
 
+> **Warning:** `AnyView` hides the concrete view type from SwiftUI, which defeats structural diffing and view identity. SwiftUI can no longer skip unchanged subtrees, and animations and transitions may behave unexpectedly. Prefer `@ViewBuilder`, generics, `some View`, or `Group` where possible, and only type erase when a single concrete type is genuinely required (for example, storing heterogeneous views in a collection).
+
 ```swift
 let erased: AnyView = MyCustomView().typeErased
 ```
