@@ -32,6 +32,12 @@ import Synchronization
 /// `DispatchQueue.main` and any queue created without `.concurrent` attributes are valid.
 /// If no queue is supplied, the Debouncer creates its own private serial queue.
 ///
+/// ## Concurrency
+///
+/// `Debouncer` is `Sendable`: `reset()` and `cancel()` can be called from any thread or task.
+/// The `action` and `cancelAction` closures are `@Sendable` and run on `queue`, so anything
+/// they capture must be `Sendable` or otherwise synchronized.
+///
 /// ## Memory management
 ///
 /// The Debouncer holds on to `action` and `cancelAction` for its whole lifetime, because
@@ -39,9 +45,10 @@ import Synchronization
 /// If the object that owns the Debouncer is also captured by those closures, the two keep
 /// each other alive forever (a retain cycle). Capture the owner weakly:
 /// ```swift
+/// @MainActor
 /// final class SearchModel {
 ///     private lazy var debouncer = Debouncer(delay: 0.3, queue: .main) { [weak self] in
-///         self?.performSearch()
+///         Task { @MainActor in self?.performSearch() }
 ///     }
 /// }
 /// ```
@@ -49,8 +56,8 @@ import Synchronization
 /// The Debouncer itself is only weakly referenced by its timer, so you **must keep a strong reference
 /// to it** for as long as you want it to work. If the last reference is dropped before the timer fires,
 /// neither `action` nor `cancelAction` will run.
-public final class Debouncer {
-	public typealias DebouncerAction = () -> Void
+public final class Debouncer: Sendable {
+	public typealias DebouncerAction = @Sendable () -> Void
 	
 	/// The Action that will be executed after uninterrupted by the delay.
 	///
