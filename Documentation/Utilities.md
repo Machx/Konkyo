@@ -53,9 +53,11 @@ init(
 
   ```swift
   debouncer = Debouncer(delay: 0.3, queue: .main) { [weak self] in
-      self?.performSearch()
+      Task { @MainActor in self?.performSearch() }
   }
   ```
+
+- **`Debouncer` is `Sendable` and its handlers are `@Sendable`.** `reset()` and `cancel()` can be called from any thread or task. State captured by `eventHandler` and `cancelAction` must be `Sendable` or otherwise synchronized (for a main-actor owner, hop back with `Task { @MainActor in … }` as above).
 
 - **Keep a strong reference to the `Debouncer`.** Its timer only references it weakly, so if the last reference is dropped before the timer fires, neither the event handler nor the cancel action runs.
 - The timer starts immediately on `init`; call `reset()` to restart the delay window.
