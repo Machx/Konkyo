@@ -16,11 +16,11 @@ AppError - loadingError
 
 ```swift
 public protocol TraceableError: Error {
-    var containedError: Error { get }
+    var containedError: Error? { get }
 }
 ```
 
-A type conforms by returning the error it wraps. Typically that means an enum case with an associated value:
+A type conforms by returning the error it wraps, or `nil` if it wraps nothing. Typically that means an enum case with an associated value:
 
 ```swift
 enum DatabaseError: Error {
@@ -30,7 +30,7 @@ enum DatabaseError: Error {
 enum ProfileError: TraceableError {
     case noSavedProfileError(DatabaseError)
 
-    var containedError: Error {
+    var containedError: Error? {
         switch self {
         case .noSavedProfileError(let error): return error
         }
@@ -40,7 +40,7 @@ enum ProfileError: TraceableError {
 enum AppError: TraceableError {
     case loadingError(ProfileError)
 
-    var containedError: Error {
+    var containedError: Error? {
         switch self {
         case .loadingError(let error): return error
         }
@@ -48,7 +48,19 @@ enum AppError: TraceableError {
 }
 ```
 
-The innermost ("leaf") error does not conform to `TraceableError`. It ends the chain.
+The innermost ("leaf") error either does not conform to `TraceableError`, or conforms and returns `nil` from `containedError`. Either one ends the chain.
+
+```swift
+enum SyncError: TraceableError {
+    case failed(underlying: DatabaseError?)
+
+    var containedError: Error? {
+        switch self {
+        case .failed(let error): return error
+        }
+    }
+}
+```
 
 ---
 
@@ -92,7 +104,7 @@ The method is a loop over the chain:
 1. If `current` is a reference-type error already seen in this chain, append `… (cycle detected)` and stop.
 2. If the chain has reached 100 levels, append `… (truncated at 100 levels)` and stop.
 3. Format `current` (initially `self`) and append it to the output.
-4. If `current` is a `TraceableError`, set `current = containedError` and continue.
+4. If `current` is a `TraceableError`, set `current = containedError` and continue, or stop if `containedError` is `nil`.
 5. Otherwise, if `current` is an `NSError` with an underlying error, continue with that.
 6. Otherwise stop.
 7. Join the lines with newlines.
