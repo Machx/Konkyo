@@ -25,7 +25,7 @@ private enum DatabaseError: Error {
 private enum ProfileError: Error, TraceableError {
 	case noSavedProfileError(DatabaseError)
 
-	var containedError: Error {
+	var containedError: Error? {
 		switch self {
 		case .noSavedProfileError(let error):
 			return error
@@ -36,7 +36,7 @@ private enum ProfileError: Error, TraceableError {
 private enum AppError: Error, TraceableError {
 	case loadingError(ProfileError)
 
-	var containedError: Error {
+	var containedError: Error? {
 		switch self {
 		case .loadingError(let error):
 			return error
@@ -45,17 +45,17 @@ private enum AppError: Error, TraceableError {
 }
 
 private struct WrapperError: Error, TraceableError {
-	let containedError: Error
+	let containedError: Error?
 }
 
 private final class CyclicError: Error, TraceableError, @unchecked Sendable {
 	var next: Error?
-	var containedError: Error { next ?? self }
+	var containedError: Error? { next ?? self }
 }
 
 private struct EndlessError: Error, TraceableError {
 	let level: Int
-	var containedError: Error { EndlessError(level: level + 1) }
+	var containedError: Error? { EndlessError(level: level + 1) }
 }
 
 private struct PlainStructError: Error {
@@ -63,13 +63,13 @@ private struct PlainStructError: Error {
 }
 
 private struct NetworkError: Error, TraceableError {
-	let containedError: Error
+	let containedError: Error?
 }
 
 private enum RootError: Error, TraceableError {
 	case wrapping(AppError)
 
-	var containedError: Error {
+	var containedError: Error? {
 		switch self {
 		case .wrapping(let error):
 			return error
@@ -80,9 +80,24 @@ private enum RootError: Error, TraceableError {
 private enum TupleError: Error, TraceableError {
 	case failed(reason: String, code: Int, underlying: DatabaseError)
 
-	var containedError: Error {
+	var containedError: Error? {
 		switch self {
 		case .failed(_, _, let error):
+			return error
+		}
+	}
+}
+
+private struct LeafTraceableError: Error, TraceableError {
+	var containedError: Error? { nil }
+}
+
+private enum OptionalPayloadError: Error, TraceableError {
+	case failed(underlying: DatabaseError?)
+
+	var containedError: Error? {
+		switch self {
+		case .failed(let error):
 			return error
 		}
 	}
@@ -352,6 +367,31 @@ struct ErrorsTests {
 		#expect(lines.count == 3)
 		#expect(lines[1] == "└─ NSError - NSURLErrorDomain (-3001)")
 		#expect(lines[2] == "   └─ NSError - NSCocoaErrorDomain (260)")
+	}
+
+	@Test("Traceable error with a nil containedError ends the chain on one line")
+	func testNilContainedErrorSingleLine() async throws {
+		#expect(LeafTraceableError().traceableErrorDescription() == "LeafTraceableError - LeafTraceableError()")
+	}
+
+	@Test("Traceable wrapper around a nil-returning traceable leaf ends cleanly")
+	func testWrapperAroundNilLeaf() async throws {
+		let error = WrapperError(containedError: LeafTraceableError())
+		let lines = error.traceableErrorDescription().split(separator: "\n")
+		#expect(lines.count == 2)
+		#expect(lines.last == "└─ LeafTraceableError - LeafTraceableError()")
+	}
+
+	@Test("Enum with optional payload stops on nil and continues when present")
+	func testOptionalPayloadError() async throws {
+		let none = OptionalPayloadError.failed(underlying: nil)
+		#expect(none.traceableErrorDescription() == "OptionalPayloadError - failed")
+
+		let some = OptionalPayloadError.failed(underlying: .noRecordFound)
+		#expect(some.traceableErrorDescription() == """
+		OptionalPayloadError - failed
+		└─ DatabaseError - noRecordFound
+		""")
 	}
 
 	@Test("Ordinary Swift errors are still not reported as NSError lines")
