@@ -20,8 +20,9 @@ import Foundation
 /// └─ ProfileError - noSavedProfileError
 ///    └─ DatabaseError - noRecordFound
 ///
+/// `containedError` is optional: return `nil` to mark the end of the chain.
 public protocol TraceableError: Error {
-    var containedError: Error { get }
+    var containedError: Error? { get }
 }
 
 public extension Error {
@@ -29,8 +30,9 @@ public extension Error {
     ///
     /// If `self` conforms to `TraceableError`, its `containedError` is unwrapped
     /// and appended on the next line, indented and prefixed with `└─`, repeating
-    /// until an error is reached that does not conform to `TraceableError`. Each
-    /// line takes the form `TypeName - caseName`.
+    /// until an error is reached that does not conform to `TraceableError`, or a
+    /// `TraceableError` whose `containedError` is `nil`. Each line takes the form
+    /// `TypeName - caseName`.
     ///
     /// For example, an `AppError.loadingError` wrapping a
     /// `ProfileError.noSavedProfileError` wrapping a `DatabaseError.noRecordFound`
@@ -73,7 +75,8 @@ public extension Error {
             lines.append(prefix + Self.describe(current))
 
             if let traceable = current as? TraceableError {
-                current = traceable.containedError
+                guard let next = traceable.containedError else { break }
+                current = next
             } else if let underlying = Self.underlyingNSError(of: current) {
                 current = underlying
             } else {
