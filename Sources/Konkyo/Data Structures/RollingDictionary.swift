@@ -22,9 +22,11 @@ import os.log
 /// Rolling Dictionary is a Dictionary that is intended to hold a limited number of
 /// records compared to Dictionary. You can use it like a regular dictionary by default
 /// the max number of keys is Int.max. However if you set it to any other number it will
-/// check to make sure it only has `<=` the limit of keys its been set to store. If it has
+/// check to make sure it only has `<=` the ``limit`` of keys its been set to store. If it has
 /// more then it will delete key value pairs by using the key ordering from oldest to
 /// youngest until it has limit number of key/value pairs.
+///
+/// Iterating a Rolling Dictionary yields its key/value pairs ordered from oldest to youngest insertion.
 public struct RollingDictionary<Key:Hashable,Value>:ExpressibleByDictionaryLiteral {
 	// Array of keys stored to preserve the ordering.
 	private var _keys: Array<Key>
@@ -46,7 +48,7 @@ public struct RollingDictionary<Key:Hashable,Value>:ExpressibleByDictionaryLiter
 	public init(limit keyLimit: Int) {
 		_keys = [Key]()
 		_dictionary = [Key: Value]()
-		_limit = max(0, keyLimit)
+		_limit = Swift.max(0, keyLimit)
 	}
 	
 	/// Initializes a Rolling Dictionary with a dictionary literal and Int.max Maximum number of key/value pairs.
@@ -97,24 +99,34 @@ public struct RollingDictionary<Key:Hashable,Value>:ExpressibleByDictionaryLiter
 	/// Updating the value of an existing key does not change its position.
 	public var keys: [Key] { _keys }
 	
-	/// Returns the maximum number of keys allowed in the Rolling Dictionary
-	///
-	/// If a Rolling Dictionary isn't configured with a limit the maximum number of key/value pairs is Int.max.
-	/// - Returns: A Int representing the maximum number of allowed key/value pairs in the dictionary.
-	public func getKeyLimit() -> Int { _limit }
-	
-	/// Sets the maximum number of key/value pairs allowed in the dictionary
-	///
-	/// When setting this the dictionary records the maximum allowed number of
-	/// key/value pairs and then purges excess key/value pairs if the count is
-	/// greater than the given maximum.
-	/// - Parameter maxKeysCount: The intended maximum allowed number of key value pairs for the dictionary.
-	///   Negative values are treated as `0`, which purges every entry.
-	public mutating func setLimit(_ maxKeysCount: Int) {
-		_limit = max(0, maxKeysCount)
-		filterExcessEntries()
+	/// Returns the values in the dictionary, in the same order as ``keys``.
+	public var values: [Value] {
+		_keys.compactMap { _dictionary[$0] }
 	}
-	
+
+	/// The number of key/value pairs in the dictionary.
+	public var count: Int { _keys.count }
+
+	/// The maximum number of key/value pairs allowed in the dictionary.
+	///
+	/// If a Rolling Dictionary isn't configured with a limit this is `Int.max`.
+	/// Lowering the limit below ``count`` immediately purges the oldest key/value pairs.
+	/// Negative values are treated as `0`, which purges every entry.
+	public var limit: Int {
+		get { _limit }
+		set {
+			_limit = Swift.max(0, newValue)
+			filterExcessEntries()
+		}
+	}
+
+	/// Removes every key/value pair from the dictionary. The ``limit`` is unchanged.
+	/// - Parameter keepCapacity: Whether to keep the underlying storage allocated for reuse.
+	public mutating func removeAll(keepingCapacity keepCapacity: Bool = false) {
+		_keys.removeAll(keepingCapacity: keepCapacity)
+		_dictionary.removeAll(keepingCapacity: keepCapacity)
+	}
+
 	private mutating func filterExcessEntries() {
 		guard _keys.count > _limit else { return }
 		let excess = _keys.count - _limit
@@ -130,4 +142,32 @@ public struct RollingDictionary<Key:Hashable,Value>:ExpressibleByDictionaryLiter
 		// O(n) front removals.
 		_keys.removeFirst(excess)
 	}
+}
+
+extension RollingDictionary: Sequence {
+	/// Iterates the key/value pairs of a Rolling Dictionary, from oldest to youngest insertion.
+	public struct Iterator: IteratorProtocol {
+		private var _remainingKeys: IndexingIterator<[Key]>
+		private let _dictionary: [Key: Value]
+
+		fileprivate init(keys: [Key], dictionary: [Key: Value]) {
+			_remainingKeys = keys.makeIterator()
+			_dictionary = dictionary
+		}
+
+		public mutating func next() -> (key: Key, value: Value)? {
+			guard let key = _remainingKeys.next(),
+				  let value = _dictionary[key] else { return nil }
+			return (key, value)
+		}
+	}
+
+	/// Returns an iterator over the contents of the dictionary at the time of this call.
+	///
+	/// Mutating the dictionary afterwards does not affect the returned iterator.
+	public func makeIterator() -> Iterator {
+		Iterator(keys: _keys, dictionary: _dictionary)
+	}
+
+	public var underestimatedCount: Int { count }
 }
